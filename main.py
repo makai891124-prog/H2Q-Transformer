@@ -64,19 +64,9 @@ class SequentialLoader:
         print(f"🌊 初始化 {split} 流式加载器 (Unicode Mode)...")
         with open(path, 'r', encoding='utf-8') as f: text = f.read()
         
-        # 🔥 核心修改：不再动态生成字典，而是使用固定的 Unicode 映射
-        # 词表大小固定为 256 (Byte-level 覆盖)
+        # True UTF-8 byte stream (0..255): preserves full Unicode including CJK without loss!
         self.vocab_size = 256
-        
-        # 数据转换：直接使用 ord(c) 获取 Unicode 编码
-        # 如果超过 255 (非 Latin-1 字符)，映射为 0 (UNK)
-        data_list = []
-        for c in text:
-            code = ord(c)
-            if code < 256:
-                data_list.append(code)
-            else:
-                data_list.append(0) # 未知字符/非ASCII字符
+        data_list = list(text.encode('utf-8'))
         
         data = torch.tensor(data_list, dtype=torch.long)
         
@@ -114,9 +104,8 @@ class SequentialLoader:
         return x, y
     
     def decode(self, l):
-        # 解码：直接用 chr() 还原 Unicode 字符
-        # 过滤掉 0 (UNK) 以免打印乱码
-        return ''.join([chr(i) if i > 0 else '' for i in l])
+        # True UTF-8 byte-stream decoding
+        return bytes(int(i) & 0xFF for i in l).decode('utf-8', errors='replace')
 
 # ==========================================
 # 2. 核心组件 (H2Q 架构 - 保持不变)
@@ -195,15 +184,15 @@ class QuaternionAttention(nn.Module):
 
     def forward(self, x):
         B, T, C = x.shape
-        q = self.q_proj(x).view(B, T, self.num_heads, self.quat_dim, 4)
-        k = self.k_proj(x).view(B, T, self.num_heads, self.quat_dim, 4)
-        v = self.v_proj(x).view(B, T, self.num_heads, self.quat_dim, 4)
+        q = self.q_proj(x).view(B, T, self.num_heads, self.quat_dim, 4).transpose(1, 2)
+        k = self.k_proj(x).view(B, T, self.num_heads, self.quat_dim, 4).transpose(1, 2)
+        v = self.v_proj(x).view(B, T, self.num_heads, self.quat_dim, 4).transpose(1, 2)
         
         q_flat = q.reshape(B, self.num_heads, T, -1)
         k_flat = k.reshape(B, self.num_heads, T, -1)
         
         attn_score = (q_flat @ k_flat.transpose(-2, -1)) * self.scale
-        mask = torch.triu(torch.ones(T, T, device=device_compute) * float('-inf'), diagonal=1)
+        mask = torch.triu(torch.ones(T, T, device=x.device) * float('-inf'), diagonal=1)
         attn_probs = F.softmax(attn_score + mask, dim=-1)
         
         y_flat = attn_probs @ v.reshape(B, self.num_heads, T, -1)
@@ -212,7 +201,7 @@ class QuaternionAttention(nn.Module):
         r, i, j, k_ = y.unbind(dim=-1)
         norm = torch.sqrt(r*r + i*i + j*j + k_*k_ + 1e-6)
         y = y / norm.unsqueeze(-1) * r.unsqueeze(-1)
-        y = y.reshape(B, T, C)
+        y = y.transpose(1, 2).reshape(B, T, C)
         return self.o_proj(y)
 
     def orthogonality_loss(self):
