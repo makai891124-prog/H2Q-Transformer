@@ -44,19 +44,13 @@
 
 *Moves attention from scalar products to **4D spacetime interference**. Real parts represent energy/amplitude; Imaginary parts represent spin/phase, introducing nonlinear Phase Rotation Feedback to capture high-dimensional linguistic entanglement.*
 
-### 2. 📉 Rank-8 本质约束 (Rank-8 Essential Constraint)
-模型权重不是静态矩阵，而是通过 **Structure Bank** 动态生成的。我们强制将 Rank 限制为 **8**。
-*   这逼迫模型放弃“背书”，只能提取最核心的 8 种时空演化规律。
-*   这也极大地降低了计算消耗，实现了参数的“全息折叠”。
+### 2. 📉 Kronecker Rank-8 结构库约束 (Kronecker-Sum Rank-8 Structure Bank)
+模型权重通过 **Structure Bank** 动态合成：$\sum_{r=1}^8 (H_r \otimes B_r)$（Kronecker 项数为 8，实际模型参数量约 **1.13M**；需区分 **Kronecker 秩 = 8** 与物化后的完整矩阵秩——物化 `(384, 384)` 线性算子本身为满秩 **384**，而非矩阵秩 8）。
 
-*Weights are dynamically generated via a Structure Bank with a forced **Rank of 8**. This forces the model to abandon rote memorization and extract only the 8 most essential spacetime evolution patterns.*
+*Weights are dynamically composed via a Structure Bank as a **Kronecker sum of 8 terms** ($\sum_{r=1}^8 H_r \otimes B_r$, ~1.13M total parameters). Note the algebraic distinction: Kronecker rank is 8, while the materialized `(384, 384)` linear operator has full matrix rank 384.*
 
-### 3. 🌊 Unicode 流式动力学 (Unicode Stream Dynamics)
-摒弃了 BPE Tokenizer（如 Tiktoken），直接使用 **Unicode (ASCII/UTF-8)** 编码。
-*   **拒绝“方言”**：建立通用的底层物理接口，让模型直接处理字节流。
-*   **并行流训练**：模拟多路并行的连续阅读体验，而非随机切片。
-
-*Abandons BPE Tokenizers for direct **Unicode (ASCII/UTF-8)** encoding. establishing a universal physical interface. Uses parallel streaming to simulate continuous reading flow rather than random slicing.*
+### 3. 🌊 无损 UTF-8 字节流与可变序列长度 (Lossless UTF-8 & Dynamic Sequence Length)
+使用无损 **UTF-8 字节流**（`text.encode('utf-8')`，0..255，完整保留中文等全部 Unicode 字符），并支持位置编码线性插值扩展（$T > 128$ 如 $T=256/512$ 不再崩溃）与保范四元数激活（`y / ||y|| * tanh(||y||)`，不湮灭纯虚分量）。
 
 ### 4. ⚡️ 微批次高频更新 (Micro-Batch High-Freq Update)
 *   **Batch Size = 24**: 模拟极低容量的短期记忆。

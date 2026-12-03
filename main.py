@@ -200,7 +200,9 @@ class QuaternionAttention(nn.Module):
         
         r, i, j, k_ = y.unbind(dim=-1)
         norm = torch.sqrt(r*r + i*i + j*j + k_*k_ + 1e-6)
-        y = y / norm.unsqueeze(-1) * r.unsqueeze(-1)
+        # Norm-preserving quaternion radial activation: preserves unit direction even when r == 0
+        # (fixes pure-imaginary annihilation caused by legacy `y / norm * r`)
+        y = y / norm.unsqueeze(-1) * torch.tanh(norm.unsqueeze(-1))
         y = y.transpose(1, 2).reshape(B, T, C)
         return self.o_proj(y)
 
@@ -249,8 +251,15 @@ class H2Q_Transformer_Stream(nn.Module):
 
     def forward(self, x, targets=None):
         B, T = x.shape
-        x = self.drop(self.token_emb(x) + self.pos_emb[:, :T, :])
-        ortho_loss = torch.tensor(0.0, device=device_compute)
+        if T <= self.pos_emb.size(1):
+            pe = self.pos_emb[:, :T, :]
+        else:
+            # Smoothly interpolate learned positional embeddings for arbitrary sequence lengths (e.g. T=256, 512+)
+            pe = F.interpolate(
+                self.pos_emb.transpose(1, 2), size=T, mode='linear', align_corners=False
+            ).transpose(1, 2)
+        x = self.drop(self.token_emb(x) + pe)
+        ortho_loss = torch.tensor(0.0, device=x.device)
         for layer in self.layers:
             x = layer(x) 
             ortho_loss = ortho_loss + layer.get_ortho_loss()
